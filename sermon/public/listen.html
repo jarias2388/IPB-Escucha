@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>IPB – Live Translation</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#0d1117;color:#f0f3f6;min-height:100vh;display:flex;flex-direction:column}
+header{padding:14px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #222a35}
+h1{font-size:17px;margin:0}
+#pick{padding:24px 16px;max-width:520px;margin:0 auto;width:100%}
+#pick h2{font-size:22px;margin:0 0 4px}
+#pick p{color:#9aa6b5;margin:0 0 18px}
+.lang{display:block;width:100%;text-align:left;font-size:20px;padding:16px;margin:0 0 10px;border-radius:12px;border:1px solid #2b3544;background:#161d27;color:inherit}
+.lang:active{background:#1f2937}
+#view{display:none;flex:1;flex-direction:column}
+#bar{display:flex;gap:8px;padding:8px 12px;border-bottom:1px solid #222a35;align-items:center;flex-wrap:wrap}
+#bar button{font-size:15px;padding:8px 12px;border-radius:8px;border:1px solid #2b3544;background:#161d27;color:inherit}
+#bar button.on{background:#2563eb;border-color:#2563eb}
+#status{margin-left:auto;font-size:13px;color:#9aa6b5}
+#text{flex:1;overflow-y:auto;padding:16px;font-size:26px;line-height:1.4}
+#text p{margin:0 0 14px;color:#9aa6b5}
+#text p:last-child{color:#fff}
+</style></head>
+<body>
+<header><h1>⛪ IPB · Live Translation</h1></header>
+
+<div id="pick">
+  <h2>Choose your language</h2>
+  <p>Elige tu idioma · The sermon is in Spanish</p>
+  <div id="langs"></div>
+</div>
+
+<div id="view">
+  <div id="bar">
+    <button id="change">🌐 <span id="cur"></span></button>
+    <button id="voice">🔊 Voice off</button>
+    <button id="minus">A−</button><button id="plus">A+</button>
+    <span id="status">connecting…</span>
+  </div>
+  <div id="text"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let LANGS = {}, lang = localStorage.lang, es, size = +localStorage.size || 26, voiceOn = false, voices = [];
+const text = $('text');
+
+fetch('/api/langs').then((r) => r.json()).then((l) => {
+  LANGS = l;
+  for (const [code, v] of Object.entries(l)) {
+    const b = document.createElement('button');
+    b.className = 'lang'; b.textContent = v.name; b.onclick = () => start(code);
+    $('langs').append(b);
+  }
+  if (lang && l[lang]) start(lang);
+});
+
+function start(code) {
+  lang = code; localStorage.lang = code;
+  $('pick').style.display = 'none'; $('view').style.display = 'flex';
+  $('cur').textContent = LANGS[code].name;
+  text.innerHTML = ''; text.style.fontSize = size + 'px';
+  es?.close();
+  es = new EventSource('/events?lang=' + code);
+  es.addEventListener('hello', (e) => { const d = JSON.parse(e.data); setLive(d.live); d.history.forEach((s) => add(s.text, false)); });
+  es.addEventListener('live', (e) => setLive(JSON.parse(e.data).live));
+  es.addEventListener('seg', (e) => add(JSON.parse(e.data).text, true));
+  es.onerror = () => ($('status').textContent = 'reconnecting…');
+}
+function setLive(on) { $('status').textContent = on ? '● Live' : 'Waiting for service to start…'; $('status').style.color = on ? '#f87171' : ''; }
+
+function add(t, speak) {
+  const p = document.createElement('p'); p.textContent = t; text.append(p);
+  while (text.children.length > 40) text.firstChild.remove();
+  text.scrollTop = text.scrollHeight;
+  if (speak && voiceOn) say(t);
+}
+let pending = 0;
+function say(t) {
+  if (pending >= 3) { speechSynthesis.cancel(); pending = 0; } // fell behind: skip ahead to the newest sentence
+  const u = new SpeechSynthesisUtterance(t);
+  u.lang = LANGS[lang].voice; u.rate = 1.1;
+  u.onend = u.onerror = () => (pending = Math.max(0, pending - 1));
+  pending++; speechSynthesis.speak(u);
+}
+
+$('voice').onclick = () => {
+  voiceOn = !voiceOn; speechSynthesis.cancel();
+  $('voice').textContent = voiceOn ? '🔊 Voice on' : '🔊 Voice off';
+  $('voice').classList.toggle('on', voiceOn);
+  if (voiceOn) speechSynthesis.speak(new SpeechSynthesisUtterance('')); // unlock audio on iOS (needs a tap)
+};
+$('plus').onclick = () => { size = Math.min(54, size + 3); localStorage.size = size; text.style.fontSize = size + 'px'; };
+$('minus').onclick = () => { size = Math.max(16, size - 3); localStorage.size = size; text.style.fontSize = size + 'px'; };
+$('change').onclick = () => { es?.close(); speechSynthesis.cancel(); $('view').style.display = 'none'; $('pick').style.display = 'block'; };
+</script>
+</body></html>

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IPB – Transmisor</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;padding:20px;font-family:-apple-system,system-ui,sans-serif;background:#0d1117;color:#f0f3f6;max-width:720px;margin:auto}
+input,button,select{font-size:18px;padding:12px 16px;border-radius:10px;border:1px solid #2b3544;background:#161d27;color:inherit}
+button.go{background:#16a34a;border-color:#16a34a;font-weight:600}
+button.stop{background:#dc2626;border-color:#dc2626;font-weight:600}
+.row{display:flex;gap:10px;margin:14px 0;flex-wrap:wrap;align-items:center}
+#interim{min-height:60px;padding:12px;border-radius:10px;background:#161d27;color:#9aa6b5;font-size:20px}
+#log{font-size:16px;color:#cbd5e1;max-height:40vh;overflow:auto}
+#log p{margin:6px 0}
+.small{color:#9aa6b5;font-size:14px}
+</style></head>
+<body>
+<h1>🎙 Transmisor del sermón</h1>
+<p class="small">Open this page in <b>Chrome</b> (Android/laptop) on a device near the sound system. Use a line-in from the sound desk or a good microphone. Keep the screen on.</p>
+
+<div class="row"><input id="pin" type="password" placeholder="PIN" inputmode="numeric">
+<select id="dialect"><option value="es-MX">Español (México)</option><option value="es-US">Español (EE.UU.)</option><option value="es-ES">Español (España)</option><option value="es-CO">Español (Colombia)</option><option value="es-AR">Español (Argentina)</option><option value="es-PR">Español (Puerto Rico)</option></select></div>
+<div class="row"><button id="btn" class="go">▶ Iniciar transmisión</button><span id="stat" class="small"></span></div>
+<div id="interim"></div>
+<h3>Enviado</h3><div id="log"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec, running = false;
+$('pin').value = localStorage.pin || '';
+if (!SR) $('stat').textContent = '❌ This browser has no speech recognition. Use Chrome.';
+
+const post = (path, data) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin: $('pin').value, ...data }) });
+
+function startRec() {
+  rec = new SR();
+  rec.lang = $('dialect').value; rec.continuous = true; rec.interimResults = true;
+  rec.onresult = (e) => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i], t = r[0].transcript.trim();
+      if (r.isFinal) { if (t) { post('/api/segment', { text: t }); const p = document.createElement('p'); p.textContent = t; $('log').prepend(p); } }
+      else interim += t + ' ';
+    }
+    $('interim').textContent = interim;
+  };
+  // Chrome stops recognition every so often; restart automatically while live
+  rec.onend = () => { if (running) setTimeout(startRec, 150); };
+  rec.onerror = (e) => { if (e.error !== 'no-speech' && e.error !== 'aborted') $('stat').textContent = 'Mic error: ' + e.error; };
+  rec.start();
+}
+
+$('btn').onclick = async () => {
+  if (!running) {
+    const r = await post('/api/live', { live: true });
+    if (!r.ok) return ($('stat').textContent = '❌ Wrong PIN');
+    localStorage.pin = $('pin').value;
+    running = true; startRec();
+    $('btn').textContent = '■ Detener'; $('btn').className = 'stop'; $('stat').textContent = '● En vivo';
+    try { window.wake = await navigator.wakeLock?.request('screen'); } catch {}
+  } else {
+    running = false; rec.stop(); post('/api/live', { live: false });
+    $('btn').textContent = '▶ Iniciar transmisión'; $('btn').className = 'go'; $('stat').textContent = 'Detenido'; window.wake?.release();
+  }
+};
+setInterval(async () => { if (running) { const s = await (await fetch('/api/status')).json(); $('stat').textContent = `● En vivo · ${s.listeners} oyentes`; } }, 5000);
+</script>
+</body></html>
