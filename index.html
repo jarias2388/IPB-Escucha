@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="IPB Escucha">
+<title>IPB Escucha (prueba)</title>
+<style>
+  :root { --blue:#00A2FF; --red:#FF644E; --bar:#111; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:#fff; font-family:Helvetica, Arial, sans-serif; overflow:hidden; }
+  #bar { position:fixed; left:0; right:0; top:0; height:calc(56px + env(safe-area-inset-top)); padding:env(safe-area-inset-top) 10px 0;
+         background:var(--bar); color:#fff; display:flex; align-items:center; gap:8px; z-index:5; }
+  #bar button { font-size:17px; border:0; border-radius:10px; padding:9px 13px; background:#333; color:#fff; }
+  #mic.on { background:#1a9b3c; }
+  #mic.off { background:#c0392b; }
+  #auto.on { background:#2563eb; }
+  #status { flex:1; min-width:0; font-size:14px; line-height:1.25; color:#ccc; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  #status b { color:#fff; }
+  #page { position:fixed; left:0; right:0; bottom:0; top:calc(56px + env(safe-area-inset-top)); padding:18px 24px; overflow:hidden; }
+  #song { margin:0 auto; text-align:center; }
+  #song h1 { color:var(--blue); margin:0 0 .45em; font-size:1.3em; line-height:1.15; }
+  #song .cols { column-gap:28px; }
+  #song .blk { break-inside:avoid; margin-bottom:.55em; }
+  #song .lab { color:var(--red); font-weight:bold; margin:0; }
+  #song .t { margin:0; line-height:1.25; white-space:nowrap; }
+  #song h1 { white-space:nowrap; }
+  #song .sl { color:var(--red); font-weight:bold; }
+  .navzone { position:fixed; top:calc(56px + env(safe-area-inset-top)); bottom:0; width:18%; z-index:3; }
+  #prevz { left:0; } #nextz { right:0; }
+  #flash { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:rgba(0,0,0,.8); color:#fff; padding:10px 18px;
+           border-radius:20px; font-size:18px; opacity:0; transition:opacity .3s; z-index:6; pointer-events:none; }
+  #flash.show { opacity:1; }
+  #menu { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:10; display:none; }
+  #menu.show { display:block; }
+  #menu .panel { position:absolute; right:10px; top:calc(60px + env(safe-area-inset-top)); width:min(420px, 92vw); max-height:80vh; overflow:auto;
+                 background:#fff; border-radius:14px; padding:10px; }
+  #menu .item { display:block; width:100%; text-align:left; font-size:18px; padding:12px; border:0; background:none; border-bottom:1px solid #eee; }
+  #menu .item.cur { color:var(--blue); font-weight:bold; }
+  #menu .row { padding:10px 12px; font-size:15px; color:#333; }
+  #menu input[type=range] { width:100%; }
+  #heard { font-size:13px; color:#555; background:#f4f4f4; border-radius:8px; padding:8px; min-height:3em; }
+  #start { position:fixed; inset:0; background:#111; color:#fff; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:30px; }
+  #start h2 { color:var(--blue); font-size:30px; margin:0 0 10px; }
+  #start p { max-width:560px; font-size:18px; line-height:1.4; color:#ddd; }
+  #start button { font-size:22px; padding:16px 30px; border-radius:14px; border:0; background:#1a9b3c; color:#fff; margin:8px; }
+  #start .warn { color:#ffb4a8; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <button id="mic" class="off" title="Micrófono">🎤 Apagado</button>
+  <button id="auto" class="on" title="Cambio automático">Auto: Sí</button>
+  <div id="status">Toque 🎤 para escuchar</div>
+  <button id="prev">◀</button>
+  <button id="next">▶</button>
+  <button id="menuBtn">☰</button>
+</div>
+<div id="page"><div id="song"></div></div>
+<div class="navzone" id="prevz"></div><div class="navzone" id="nextz"></div>
+<div id="flash"></div>
+<div id="menu"><div class="panel">
+  <div class="row"><b>Canciones</b></div>
+  <div id="list"></div>
+  <div class="row"><b>Sensibilidad</b> <span id="sensv"></span><br>
+    <input id="sens" type="range" min="1" max="5" step="1" value="3"><br>
+    <small>Más alto = cambia de canción más rápido, pero se equivoca más con el ruido.</small></div>
+  <div class="row"><b>Lo que escuchó</b><div id="heard">—</div></div>
+  <div class="row"><small>App de prueba. No usa ni cambia su app de canciones.</small></div>
+</div></div>
+<div id="start">
+  <h2>IPB Escucha (prueba)</h2>
+  <p>Esta app escucha por el micrófono. Cuando reconoce la letra de otra canción, pasa a esa canción sola.<br><br>
+     También puede cambiar a mano: toque los lados de la pantalla, las flechas ◀ ▶, o ☰ para la lista.</p>
+  <p id="nosupport" class="warn" style="display:none">Este navegador no tiene reconocimiento de voz. En iPad, abra este enlace en Safari.</p>
+  <div><button id="go">🎤 Empezar a escuchar</button><button id="gomanual" style="background:#444">Solo a mano</button></div>
+</div>
+<script>
+const SONGS = [{"title": "EL NOMBRE DE JESÚS", "items": [["l", "VERSO"], ["t", "////El nombre de Jesús es poder"], ["t", "El nombre de Jesús victoria es"], ["t", "El nombre de Jesús levantado está"], ["t", "El nombre de Jesús sublime es////"], ["g", ""], ["l", "CORO"], ["t", "//Yo le canto y le alabo"], ["t", "Yo le exalto y le adoro"], ["t", "Porque el nombre de Jesús"], ["t", "es poder//"]]}, {"title": "A TI MIS MANOS ALZARÉ", "items": [["l", "VERSO"], ["t", "A ti mis manos alzaré, tu dulce nombre anunciaré"], ["t", "Tu eres mi roca oh Dios, no temeré"], ["t", "Siento tu fuerza y poder"], ["t", "Tu gran amor vive en mí ser, de tu refugio oh Dios proclamaré"], ["t", "Proclamaré de tu amor, proclamaré"], ["t", "de tu perdón."], ["g", ""], ["l", "CORO"], ["t", "//Y diré, que tú eres Dios mi rey"], ["t", "Tu Nombre grande es, eres escudo fuerza y poder//"], ["g", ""], ["l", "VERSO"], ["t", "A ti mis manos alzaré, tu dulce nombre anunciaré"], ["t", "Tu eres mi roca oh Dios, no temeré"], ["t", "Siento tu fuerza y poder"], ["t", "Tu gran amor vive en mí ser, de tu refugio oh Dios proclamaré"], ["t", "Proclamaré de tu amor, proclamaré de tu perdón."], ["g", ""], ["l", "CORO"], ["t", "//Y diré, que tú eres Dios mi Rey"], ["t", "Tu Nombre grande es, eres escudo fuerza y poder //"], ["g", ""], ["l", "PUENTE"], ["t", "////Hosanna, hosanna Digno de alabar"], ["t", "Hossana,hossana Digno de adorar////"], ["g", ""], ["l", "CORO"], ["t", "///Y diré, que tú eres Dios mi Rey"], ["t", "Tu nombre grande es, eres escudo fuerza y poder///"]]}, {"title": "LO QUE SE CANTA EN EL CIELO", "items": [["l", "VERSO"], ["t", "//Lo que se canta en el Cielo"], ["t", "Cantamos en la iglesia"], ["t", "Al que se adora en el Cielo"], ["t", "Adoramos en la iglesia//"], ["g", ""], ["l", "PRE-CORO"], ["t", "Al Santo,al Digno, Al Cordero"], ["t", "Que vive para siempre,"], ["g", ""], ["l", "CORO"], ["t", "hacemos fiesta"], ["t", "Hoy hacemos una fiesta"], ["t", "Unidos, hoy danzamos"], ["t", "Con gozo, celebramos,"], ["t", "uoh, uoh-oh"], ["g", ""], ["t", "//Fiesta hoy hacemos una fiesta"], ["t", "En la tierra, cantamos"], ["t", "Juntos, gritamos,"], ["t", "uoh, uoh-oh-oh//"]]}, {"title": "GRANDE ES EL SEÑOR", "items": [["l", "CORO"], ["t", "///Ooh, Hosanna al altísimo///"], ["t", "Grande es el señor"], ["t", "///Ooh, Hosanna al altisimo///"], ["t", "Grande es el señor"], ["g", ""], ["l", "VERSO"], ["t", "Grande es el señor creador"], ["t", "del universo"], ["t", "Canta y danza al rey que viene pronto"], ["t", "De felicidad el corazón nos llena"], ["t", "Grande es el señor"], ["g", ""], ["l", "CORO"], ["t", "///Ooh, Hosanna al altisimo///"], ["t", "Grande es el señor"], ["t", "///Ooh, Hosanna al altisimo///"], ["t", "Grande es el señor"], ["g", ""], ["l", "VERSO"], ["t", "///Bendito es, bendito el q viene///"], ["t", "el Nombre de Dios"], ["g", ""], ["l", "CORO"], ["t", "///Ooh, Hosanna al altísimo///"], ["t", "Grande es el señor"], ["t", "///Ooh, Hosanna al altisimo///"], ["t", "Grande es el señor"]]}, {"title": "NO HAY DIOS COMO MI DIOS", "items": [["l", "VERSO"], ["t", "Como he de expresar la gratitud"], ["t", "que hay en mi ser para Dios mi redentor, Él me restauró."], ["t", "Yo no era nada cuando él me encontró y ahora yo soy"], ["t", "///Un príncipe de su pueblo///"], ["g", ""], ["l", "CORO"], ["t", "///No hay dios/// Como mi Dios"], ["t", "///Maravilloso/// Es nuestro Dios"], ["g", ""], ["t", "///No hay dios/// Como mi Dios"], ["t", "///Maravilloso/// Es nuestro Dios"], ["g", ""], ["l", "VERSO"], ["t", "Como he de expresar ……."]]}, {"title": "AUNQUE OTROS CANTEN", "items": [["l", "VERSO"], ["t", "//Aunque otros canten para"], ["t", "otros dioses"], ["t", "Hechos de metal, de madera"], ["t", "o de bronce"], ["t", "Yo alabaré el Nombre de Jehová"], ["t", "El Nombre de Jehova alabaré//"], ["g", ""], ["l", "CORO"], ["t", "Porque soy un sacerdote"], ["t", "Llamado a administrar en su presencia y ahora, alabaré"], ["t", "El santo nombre bendito de Jesús."]]}, {"title": "PANDERO Y DANZA", "items": [["l", "VERSO"], ["t", "//Pandero y danza, pandero y danza,"], ["t", "Preparados para alabar al Señor//"], ["t", "Hosanna, hosanna al Hijo de David//"], ["g", ""], ["l", "CORO"], ["t", "Salgamos con palmas en las manos"], ["t", "que ya viene el Rey de gloria,"], ["t", "Salgamos alabando su Nombre,"], ["t", "Porque vive para siempre."]]}, {"title": "QUIEN QUIEN QUIEN COMO JEHOVA", "items": [["l", "VERSO"], ["t", "¿Quién, quién, quién como Jehová?"], ["t", "Qué con su poder el mar abrió//"], ["t", "Oirán las naciones de sus dichos,"], ["t", "Temblarán cuando vean sus prodigios,"], ["t", "Y su pueblo alabará y con gozo cantará y dirán:"], ["t", "Quién, quién, quién como Jehová?//"]]}, {"title": "TU VIENES CONTRA MI", "items": [["l", "VERSO"], ["t", "Tu vienes contra mí"], ["t", "Con espada y jabalina"], ["t", "Más yo vengo contra ti"], ["t", "En el nombre del Señor//"], ["g", ""], ["l", "CORO"], ["t", "Jehová te entregará"], ["t", "Hoy en mis manos,"], ["t", "yo te venceré, yo te venceré"], ["t", "Jehová peleará hoy de mi lado"], ["t", "toda la tierra sabrá"], ["t", "//que de Dios //"], ["t", "Es el poder."]]}, {"title": "A EL ALTO Y SUBLIME", "items": [["l", "VERSO"], ["t", "A el alto y sublime"], ["t", "Que habita la eternidad"], ["t", "Y su nombre es el Santo de Israel"], ["t", "Al que habita en las alturas"], ["t", "Y en la Santidad"], ["t", "Y con el quebrantado y humilde"], ["t", "de espíritu"], ["t", "Para hacer vivir el espíritu humilde"], ["t", "Y para vivificar"], ["t", "El corazón quebrantado"], ["g", ""], ["l", "CORO"], ["g", ""], ["t", "//Sea la gloria Honor"], ["t", "Alabanza y poder"], ["t", "Al que reina por los siglos"], ["t", "Y su Nombre Santo es//"]]}, {"title": "TU ERES TODO", "items": [["l", "VERSO"], ["t", "Santidad hay en el Nombre"], ["t", "de mi Señor,"], ["t", "cada vez que lo pronuncio siento algo hermoso en mi ser"], ["t", "y mi espíritu se eleva"], ["t", "llegando ante Ti,"], ["t", "no puedo pensar en nada,"], ["t", "sólo pienso en ti Jesús."], ["g", ""], ["l", "CORO"], ["t", "//Tú eres mi razón de ser,"], ["t", "eres la luz de mi existir,"], ["t", "eres el sol que brilla en mi,"], ["t", "eres la roca de mi fe,"], ["t", "eres principio y el fin,"], ["t", "eres el gran yo soy y Rey"], ["t", "Señor de los señores,"], ["t", "tú eres todo en mi//"], ["g", ""], ["l", "VERSO"], ["t", "Nunca me había sentido"], ["t", "tan cerca de ti,"], ["t", "eso me da alegría"], ["t", "y a la vez me da temor."], ["t", "Donde estas lo cubres todo"], ["t", "con tu resplandor,"], ["t", "no hay razones para nada,"], ["t", "tú eres mi única razón."], ["g", ""], ["l", "CORO"], ["t", "//Tú eres mi razón de ser,"], ["t", "eres la luz de mi existir,"], ["t", "eres el sol que brilla en mi,"], ["t", "eres la roca de mi fe,"], ["t", "eres principio y el fin,"], ["t", "eres el gran yo soy y Rey"], ["t", "Señor de los señores,"], ["t", "tú eres todo en mi//"]]}, {"title": "MÁS DE TI", "items": [["l", "VERSO"], ["t", "//Me postro ante tu altar"], ["t", "Yo vine para adorar"], ["t", "Mi todo entrego hoy"], ["t", "Tu gloria quiero ver"], ["t", "Ven sacia hoy mi vida"], ["t", "y lléname otra vez//"], ["g", ""], ["l", "CORO"], ["t", "//Más de ti"], ["t", "Es todo lo que anhelo,"], ["t", "es todo lo que anhelo"], ["t", "Más de ti"], ["t", "Es lo que necesito,"], ["t", "es lo que necesito//"], ["g", ""], ["l", "VERSO"], ["t", "//Me postro ante tu altar"], ["t", "Yo vine para adorar"], ["t", "Mi todo entrego hoy"], ["t", "Tu gloria quiero ver"], ["t", "Ven sacia hoy mi vida"], ["t", "y lléname otra vez//"], ["g", ""], ["l", "PUENTE"], ["t", "//Mi todo entrego hoy"], ["t", "Tu gloria quiero ver"], ["t", "Tu gloria quiero ver"], ["t", "ven sacia mi vida Señor"], ["t", "Y lléname otra vez"], ["t", "Y lléname otra vez//"], ["g", ""], ["l", "CORO"], ["t", "//Más de ti"], ["t", "Es todo lo que anhelo,"], ["t", "es todo lo que anhelo"], ["t", "Más de ti"], ["t", "Es lo que necesito,"], ["t", "es lo que necesito//"]]}, {"title": "MESÍAS VEN", "items": [["l", "VERSO"], ["t", "Mi templo, he preparado"], ["t", "Mi lámpara encendida está"], ["t", "La tierra está gimiendo"], ["t", "Por el que vino y que vendrá"], ["g", ""], ["l", "CORO"], ["t", "//Ven,ven,ven,ven,ven Mesías, ven"], ["t", "Que Tu pueblo te espera"], ["t", "Tu pueblo te espera//"], ["g", ""], ["l", "VERSO"], ["t", "Mi templo, he preparado"], ["t", "Mi lámpara encendida está"], ["t", "La tierra está gimiendo"], ["t", "Por El que vino y que vendrá"], ["g", ""], ["t", "///Ven,ven,ven,ven,ven Mesías, ven"], ["t", "Que Tu pueblo te espera"], ["t", "Tu pueblo te espera//"], ["g", ""], ["l", "PUENTE"], ["t", "////Todo ojo le verá"], ["t", "todo ante Él se humillará"], ["t", "La creación pidiendo está"], ["t", "Que entre el Rey, q entre el Rey////"], ["g", ""], ["t", "///Ven,ven,ven,ven,ven Mesías, ven"], ["t", "Que Tu pueblo te espera"], ["t", "Tu pueblo te espera///"], ["g", ""], ["l", "PUENTE"], ["t", "////Todo ojo le verá"], ["t", "Todo ante Él se humillará"], ["t", "La creación pidiendo está"], ["t", "Que entre el Rey,"], ["t", "que entre el Rey////"], ["g", ""], ["l", "CORO"], ["t", "//Ven,ven,ven,ven,ven Mesías, ven"], ["t", "Que Tu pueblo te espera"], ["t", "Tu pueblo te espera//"]]}];
+
+/* ---------- display ---------- */
+let cur = 0;
+const songEl = document.getElementById('song'), pageEl = document.getElementById('page');
+const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const fmt = t => esc(t).replace(/(\/+)/g, '<span class="sl">$1</span>');
+function songHTML(s, cols) {
+  let blocks = [[]];
+  for (const [k, t] of s.items) { if (k === 'g') { if (blocks[blocks.length-1].length) blocks.push([]); } else blocks[blocks.length-1].push([k, t]); }
+  const body = blocks.filter(b => b.length).map(b => '<div class="blk">' + b.map(([k, t]) =>
+      k === 'l' ? `<p class="lab">${esc(t)}</p>` : `<p class="t">${fmt(t)}</p>`).join('') + '</div>').join('');
+  return `<h1>${esc(s.title)}</h1><div class="cols" style="column-count:${cols}">${body}</div>`;
+}
+function fits() { if (songEl.scrollHeight > pageEl.clientHeight - 36) return false;
+  for (const el of songEl.querySelectorAll('.t,h1')) if (el.scrollWidth > el.clientWidth + 1) return false; return true; }
+function render() {
+  const s = SONGS[cur];
+  let best = {fs: 0, cols: 1};
+  for (const cols of [1, 2]) {
+    songEl.innerHTML = songHTML(s, cols);
+    songEl.style.width = (pageEl.clientWidth - 48) + 'px';
+    let lo = 8, hi = 80;
+    while (hi - lo > 0.5) { const m = (lo + hi) / 2; songEl.style.fontSize = m + 'px'; if (fits()) lo = m; else hi = m; }
+    if (lo > best.fs * (cols === 2 ? 1.12 : 1)) best = {fs: lo, cols};
+  }
+  songEl.innerHTML = songHTML(s, best.cols); songEl.style.fontSize = best.fs + 'px';
+  const h = songEl.scrollHeight, ph = pageEl.clientHeight - 36;
+  songEl.style.marginTop = Math.max(0, (ph - h) / 2) + 'px';
+  document.querySelectorAll('#list .item').forEach((b, i) => b.classList.toggle('cur', i === cur));
+}
+function show(i, why) {
+  i = (i + SONGS.length) % SONGS.length;
+  if (i !== cur) { cur = i; render(); matcher.setCurrent(i); }
+  if (why) flash(why + ': ' + SONGS[i].title);
+}
+let flashT; function flash(t) { const f = document.getElementById('flash'); f.textContent = t; f.classList.add('show'); clearTimeout(flashT); flashT = setTimeout(() => f.classList.remove('show'), 2200); }
+
+/* ---------- matcher ---------- */
+const norm = t => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zñ0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const STOP = new Set('a al el la los las lo le de del en y o u que q un una mi mis tu tus su sus te me se es por para con hoy yo ti oh uoh ooh eres soy como'.split(' '));
+function grams(words) {
+  const g = [];
+  for (let i = 0; i < words.length; i++) {
+    if (!STOP.has(words[i]) && words[i].length > 2) g.push({k: words[i], w: 0.6});
+    if (i + 1 < words.length) g.push({k: words[i] + ' ' + words[i+1], w: 1});
+    if (i + 2 < words.length) g.push({k: words[i] + ' ' + words[i+1] + ' ' + words[i+2], w: 1.4});
+  }
+  return g;
+}
+const matcher = (() => {
+  const sets = SONGS.map(s => {
+    const words = norm([s.title, ...s.items.filter(x => x[0] === 't').map(x => x[1])].join(' ')).split(' ');
+    const m = new Map(); for (const g of grams(words)) m.set(g.k, g.w); return m;
+  });
+  const df = new Map(); for (const m of sets) for (const k of m.keys()) df.set(k, (df.get(k) || 0) + 1);
+  const N = SONGS.length, idf = k => Math.log(1 + N / df.get(k));
+  let current = 0, lead = {song: -1, count: 0}, recent = [];
+  // sensitivity 1..5 -> required score and repeats
+  const levels = {1: [9, 3], 2: [7, 2], 3: [5.5, 2], 4: [4.5, 1], 5: [3.2, 1]};
+  let sens = 3;
+  function score(text) {
+    const words = norm(text).split(' ').filter(Boolean).slice(-14);
+    const gs = grams(words), seen = new Set(), sc = new Array(N).fill(0);
+    for (const g of gs) { if (seen.has(g.k) || !df.has(g.k)) continue; seen.add(g.k);
+      for (let i = 0; i < N; i++) if (sets[i].has(g.k)) sc[i] += g.w * idf(g.k); }
+    return sc;
+  }
+  // returns index of song to switch to, or -1
+  function hear(text, isFinal) {
+    const sc = score(text);
+    let best = 0; for (let i = 1; i < N; i++) if (sc[i] > sc[best]) best = i;
+    const [need, reps] = levels[sens];
+    const second = Math.max(...sc.filter((_, i) => i !== best));
+    const out = {scores: sc, best, switchTo: -1};
+    if (best === current || sc[best] < need || sc[best] < sc[current] + need * 0.6 || sc[best] < second * 1.4) { if (isFinal) lead = {song: -1, count: 0}; return out; }
+    if (lead.song === best) lead.count++; else lead = {song: best, count: 1};
+    if (lead.count >= reps || sc[best] >= need * 2) { lead = {song: -1, count: 0}; out.switchTo = best; }
+    return out;
+  }
+  return { hear, score, setCurrent: i => { current = i; lead = {song: -1, count: 0}; }, setSens: v => { sens = v; } };
+})();
+
+/* ---------- speech ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false, autoOn = true, lastResultAt = 0;
+const micBtn = document.getElementById('mic'), statusEl = document.getElementById('status'), heardEl = document.getElementById('heard');
+function setMic(on) { micBtn.className = on ? 'on' : 'off'; micBtn.textContent = on ? '🎤 Escuchando' : '🎤 Apagado'; }
+function startRec() {
+  if (!SR) { statusEl.textContent = 'Este navegador no reconoce voz. Use Safari en el iPad.'; return; }
+  listening = true; setMic(true); requestWake();
+  if (rec) { try { rec.start(); } catch (e) {} return; }
+  rec = new SR(); rec.lang = 'es-US'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+  rec.onresult = e => {
+    lastResultAt = Date.now();
+    let text = '';
+    for (let i = Math.max(0, e.results.length - 3); i < e.results.length; i++) text += ' ' + e.results[i][0].transcript;
+    const last = e.results[e.results.length - 1];
+    heardEl.textContent = text.trim().slice(-200);
+    statusEl.innerHTML = '<b>Oyendo:</b> ' + esc(text.trim().split(' ').slice(-8).join(' '));
+    if (!autoOn) return;
+    const r = matcher.hear(text, last.isFinal);
+    if (r.switchTo >= 0) show(r.switchTo, 'Cambió a');
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { listening = false; setMic(false);
+      statusEl.textContent = 'Sin permiso del micrófono. Vea las instrucciones (Ajustes > Safari > Micrófono).'; }
+    else if (e.error !== 'no-speech' && e.error !== 'aborted') statusEl.textContent = 'Error: ' + e.error + ' (reintentando)';
+  };
+  rec.onend = () => { if (listening) setTimeout(() => { try { rec.start(); } catch (e) {} }, 250); else setMic(false); };
+  try { rec.start(); } catch (e) {}
+}
+function stopRec() { listening = false; setMic(false); statusEl.textContent = 'Micrófono apagado'; if (rec) try { rec.stop(); } catch (e) {} }
+// Safari sometimes stalls silently; restart if nothing heard for a while
+setInterval(() => { if (listening && rec && Date.now() - lastResultAt > 20000) { lastResultAt = Date.now(); try { rec.abort(); } catch (e) {} } }, 5000);
+let wake = null;
+async function requestWake() { try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.onrelease = () => { wake = null; }; } } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && listening) requestWake(); });
+
+/* ---------- controls ---------- */
+micBtn.onclick = () => listening ? stopRec() : startRec();
+const autoBtn = document.getElementById('auto');
+autoBtn.onclick = () => { autoOn = !autoOn; autoBtn.className = autoOn ? 'on' : ''; autoBtn.textContent = autoOn ? 'Auto: Sí' : 'Auto: No'; };
+document.getElementById('prev').onclick = document.getElementById('prevz').onclick = () => show(cur - 1);
+document.getElementById('next').onclick = document.getElementById('nextz').onclick = () => show(cur + 1);
+const menu = document.getElementById('menu');
+document.getElementById('menuBtn').onclick = () => menu.classList.add('show');
+menu.onclick = e => { if (e.target === menu) menu.classList.remove('show'); };
+document.getElementById('list').innerHTML = SONGS.map((s, i) => `<button class="item" data-i="${i}">${i + 1}. ${esc(s.title)}</button>`).join('');
+document.getElementById('list').onclick = e => { const b = e.target.closest('.item'); if (b) { show(+b.dataset.i); menu.classList.remove('show'); } };
+const sens = document.getElementById('sens'), sensv = document.getElementById('sensv');
+const sensNames = {1: 'muy baja', 2: 'baja', 3: 'normal', 4: 'alta', 5: 'muy alta'};
+function setSens() { matcher.setSens(+sens.value); sensv.textContent = '(' + sensNames[sens.value] + ')'; try { localStorage.sens = sens.value; } catch (e) {} }
+try { if (localStorage.sens) sens.value = localStorage.sens; } catch (e) {}
+sens.oninput = setSens; setSens();
+document.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') show(cur + 1); if (e.key === 'ArrowLeft' || e.key === 'PageUp') show(cur - 1); });
+if (!SR) document.getElementById('nosupport').style.display = 'block';
+document.getElementById('go').onclick = () => { document.getElementById('start').remove(); startRec(); };
+document.getElementById('gomanual').onclick = () => { document.getElementById('start').remove(); };
+window.addEventListener('resize', render);
+render();
+window._test = { matcher, show, get cur() { return cur; } };
+</script>
+</body>
+</html>
